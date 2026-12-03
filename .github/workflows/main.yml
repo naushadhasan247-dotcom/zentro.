@@ -1,4 +1,4 @@
-name: Build Zentro Turbo APK
+name: Build Zentro Turbo Release APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -18,15 +18,35 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Generate Release Keystore
+        run: |
+          keytool -genkey -v -keystore release.jks -alias zentrokey -keyalg RSA -keysize 2048 -validity 10000 -storepass zentro1234 -keypass zentro1234 -dname "CN=Zentro Turbo, OU=Gaming, O=Zentro, L=India, S=JH, C=IN"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
+      - name: Build Unsigned Release APK
+        run: ./gradlew assembleRelease
 
-      - name: Upload APK
+      - name: Sign Release APK
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: app/build/outputs/apk/release
+          signingKeyBase64: ""
+          alias: zentrokey
+          keyStorePassword: zentro1234
+          keyPassword: zentro1234
+        continue-on-error: true
+
+      - name: Sign with apksigner directly
+        run: |
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          $BUILD_TOOLS/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/zentro-aligned.apk
+          $BUILD_TOOLS/apksigner sign --ks release.jks --ks-key-alias zentrokey --ks-pass pass:zentro1234 --key-pass pass:zentro1234 --out app/build/outputs/apk/release/Zentro-Turbo-Release.apk app/build/outputs/apk/release/zentro-aligned.apk
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Zentro-Turbo-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+          name: Zentro-Turbo-Release-APK
+          path: app/build/outputs/apk/release/Zentro-Turbo-Release.apk
