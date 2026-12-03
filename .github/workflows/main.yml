@@ -35,11 +35,17 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           mkdir -p "$PROJECT_DIR/app"
           keytool -genkey -v -keystore "$PROJECT_DIR/app/upload-key.jks" -alias zentrokey -keyalg RSA -keysize 2048 -validity 10000 -storepass zentro1234 -keypass zentro1234 -dname "CN=Zentro Turbo, OU=Gaming, O=Zentro, L=India, S=JH, C=IN"
-          
-          # Ensure build.gradle uses our keystore credentials cleanly
-          sed -i 's/storePassword.*/storePassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"* || true
-          sed -i 's/keyAlias.*/keyAlias "zentrokey"/g' "$PROJECT_DIR/app/build.gradle"* || true
-          sed -i 's/keyPassword.*/keyPassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"* || true
+
+          # Fix Kotlin DSL (.kts) vs Groovy (.gradle) syntax properly
+          if [ -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            sed -i 's/storePassword.*/storePassword = "zentro1234"/g' "$PROJECT_DIR/app/build.gradle.kts"
+            sed -i 's/keyAlias.*/keyAlias = "zentrokey"/g' "$PROJECT_DIR/app/build.gradle.kts"
+            sed -i 's/keyPassword.*/keyPassword = "zentro1234"/g' "$PROJECT_DIR/app/build.gradle.kts"
+          elif [ -f "$PROJECT_DIR/app/build.gradle" ]; then
+            sed -i 's/storePassword.*/storePassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"
+            sed -i 's/keyAlias.*/keyAlias "zentrokey"/g' "$PROJECT_DIR/app/build.gradle"
+            sed -i 's/keyPassword.*/keyPassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"
+          fi
 
       - name: Build Signed Release APK
         run: |
@@ -62,4 +68,3 @@ jobs:
         with:
           name: Zentro-Turbo-Release-APK
           path: Zentro-Turbo-Release.apk
-          
