@@ -29,14 +29,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Generate Release Keystore
-        run: |
-          keytool -genkey -v -keystore $GITHUB_WORKSPACE/release.jks -alias zentrokey -keyalg RSA -keysize 2048 -validity 10000 -storepass zentro1234 -keypass zentro1234 -dname "CN=Zentro Turbo, OU=Gaming, O=Zentro, L=India, S=JH, C=IN"
-
-      - name: Build Unsigned Release APK
+      - name: Generate Keystore & Configure Signing
         run: |
           PROJECT_DIR=$(find . -name "build.gradle*" -not -path "*/app/*" | head -n 1 | xargs dirname)
-          echo "Found project in: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          mkdir -p "$PROJECT_DIR/app"
+          keytool -genkey -v -keystore "$PROJECT_DIR/app/upload-key.jks" -alias zentrokey -keyalg RSA -keysize 2048 -validity 10000 -storepass zentro1234 -keypass zentro1234 -dname "CN=Zentro Turbo, OU=Gaming, O=Zentro, L=India, S=JH, C=IN"
+          
+          # Ensure build.gradle uses our keystore credentials cleanly
+          sed -i 's/storePassword.*/storePassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"* || true
+          sed -i 's/keyAlias.*/keyAlias "zentrokey"/g' "$PROJECT_DIR/app/build.gradle"* || true
+          sed -i 's/keyPassword.*/keyPassword "zentro1234"/g' "$PROJECT_DIR/app/build.gradle"* || true
+
+      - name: Build Signed Release APK
+        run: |
           cd "$PROJECT_DIR"
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
@@ -45,15 +51,15 @@ jobs:
             gradle assembleRelease
           fi
 
-      - name: Sign Release APK
+      - name: Locate & Rename Release APK
         run: |
-          UNSIGNED_APK=$(find . -name "*release-unsigned.apk" | head -n 1)
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
-          $BUILD_TOOLS/zipalign -v -p 4 "$UNSIGNED_APK" zentro-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks $GITHUB_WORKSPACE/release.jks --ks-key-alias zentrokey --ks-pass pass:zentro1234 --key-pass pass:zentro1234 --out Zentro-Turbo-Release.apk zentro-aligned.apk
+          APK_FILE=$(find "$PROJECT_DIR" -name "*.apk" | head -n 1)
+          echo "Found APK: $APK_FILE"
+          cp "$APK_FILE" Zentro-Turbo-Release.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
           name: Zentro-Turbo-Release-APK
           path: Zentro-Turbo-Release.apk
+          
